@@ -4,6 +4,15 @@ A premium, high-performance calendar and scheduling system built for enterprise 
 
 ---
 
+## 🌐 Live Deployment
+
+| Portal | Live Link |
+|---|---|
+| **User Calendar** | [companycalender.vercel.app](https://companycalender.vercel.app/) |
+| **Admin Portal** | [companycalender.vercel.app/admin.html](https://companycalender.vercel.app/admin.html) |
+
+---
+
 ## �️ Tech Stack
 
 | Layer | Technology |
