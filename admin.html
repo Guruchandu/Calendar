@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Panel — Professional Office Calendar</title>
+    <title>Admin Panel — Office Calendar</title>
     <meta name="description" content="Admin control panel for managing meetings, holidays and company events.">
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +13,7 @@
         rel="stylesheet">
     <!-- Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
-    <!-- Styles -->
+    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <link rel="stylesheet" href="css/admin.css">
 </head>
 
@@ -25,10 +25,10 @@
     <div id="login-screen">
         <div class="login-card">
             <div class="login-logo">
-                <img src="public/logo.png" alt="Company Logo">
+
             </div>
             <h1>Admin Portal</h1>
-            <p class="login-subtitle">Sign in with your administrator credentials</p>
+            <p class="login-subtitle"></p>
 
             <form id="login-form" novalidate>
                 <div class="login-form-group">
@@ -62,15 +62,17 @@
      ADMIN SHELL (hidden until logged in)
 ═══════════════════════════════════════════════════ -->
     <div id="admin-shell" style="display:none;">
-
         <!-- ── SIDEBAR ──────────────────────────────── -->
         <aside class="admin-sidebar">
             <div class="sidebar-brand">
-                <img src="public/logo.png" alt="Logo">
+                <div class="brand-icon-modern">
+                    <i class="fa-solid fa-calendar-days"></i>
+                </div>
                 <div class="sidebar-brand-text">
-                    <span>Office Calendar</span>
+                    <span>Calendar</span>
                     <span class="brand-badge">Admin</span>
                 </div>
+                <button id="admin-sidebar-close" class="mobile-only-btn"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
             <p class="sidebar-section-label">Navigation</p>
@@ -109,18 +111,34 @@
             </div>
         </aside>
 
+        <div class="admin-sidebar-overlay" id="admin-sidebar-overlay"></div>
+
         <!-- ── MAIN AREA ─────────────────────────────── -->
         <div class="admin-main">
 
             <!-- Top Bar -->
             <div class="admin-topbar">
                 <div class="admin-topbar-left">
+                    <button id="admin-mobile-menu" class="mobile-menu-trigger">
+                        <i class="fa-solid fa-bars"></i>
+                    </button>
                     <h1 id="topbar-title">Dashboard</h1>
                     <p id="topbar-subtitle">Overview of all managed data</p>
                 </div>
                 <div class="topbar-actions">
+                    <button id="admin-today-btn" class="btn-admin btn-admin-primary">
+                        <i class="fa-solid fa-calendar-day"></i> Today
+                    </button>
+                    <!-- Theme Toggle -->
+                    <button id="admin-theme-toggle" class="theme-toggle-btn" title="Toggle light / dark theme"
+                        aria-label="Toggle theme">
+                        <span class="theme-icon-wrap">
+                            <i class="fa-solid fa-sun  theme-icon-light"></i>
+                            <i class="fa-solid fa-moon theme-icon-dark"></i>
+                        </span>
+                    </button>
                     <a href="index.html" class="admin-back-btn">
-                        <i class="fa-solid fa-arrow-left"></i> View Calendar
+                        View Calendar
                     </a>
                 </div>
             </div>
@@ -177,11 +195,12 @@
                                         <th>Date</th>
                                         <th>Time</th>
                                         <th>Type</th>
+                                        <th>Actions</th>
                                     </tr>
                                 </thead>
                                 <tbody id="upcoming-tbody">
                                     <tr>
-                                        <td colspan="4" class="empty-table"><i
+                                        <td colspan="5" class="empty-table"><i
                                                 class="fa-solid fa-calendar-xmark"></i>Loading…</td>
                                     </tr>
                                 </tbody>
@@ -236,7 +255,7 @@
                     <div class="section-header">
                         <div>
                             <h2>Company Holidays</h2>
-                            <p>Manage government and company-specific holidays</p>
+                            <p>Manage company-specific holidays</p>
                         </div>
                         <div class="toolbar">
                             <div class="search-input-wrap">
@@ -285,7 +304,7 @@
                                 <option value="">All Types</option>
                                 <option value="internal">Internal</option>
                                 <option value="client">Client</option>
-                                <option value="gov">Government</option>
+                                <option value="private">Private</option>
                                 <option value="custom">Custom</option>
                             </select>
                             <button class="btn-admin btn-admin-primary" id="add-event-admin-btn">
@@ -524,7 +543,7 @@
     <div id="toast-container"></div>
 
     <!-- Script -->
-    <script src="js/admin.js"></script>
+    <script type="module" src="js/admin.js"></script>
 </body>
 
 </html>

@@ -125,9 +125,13 @@ export const calendar = {
     },
 
     render: () => {
+        // ALWAYS refresh from storage before rendering to pick up any admin changes
+        eventsManager.refresh();
+
         const year = calendar.currentDate.getFullYear();
         const month = calendar.currentDate.getMonth();
         const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+
 
         // Always render mini grid the same (it's always a month view)
         calendar.renderMiniCalendarData(year, month);
@@ -354,8 +358,6 @@ export const calendar = {
 
             const title = document.createElement('h4');
             title.textContent = monthNames[m];
-            title.style.textAlign = 'center';
-            title.style.marginBottom = '0.5rem';
             monthWrapper.appendChild(title);
 
             const miniGrid = document.createElement('div');

@@ -32,6 +32,9 @@ let state = {
 
 // ─── INIT ─────────────────────────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
+    // Apply saved theme before anything renders (avoids flash)
+    initAdminTheme();
+
     loadAllData();
 
     const isLoggedIn = sessionStorage.getItem(KEYS.session) === 'true';
@@ -48,8 +51,39 @@ document.addEventListener('DOMContentLoaded', () => {
     bindModalCloseButtons();
     bindSearchFilters();
     bindConfirmDialog();
+    bindThemeToggle();
+    bindMobileMenu();
+    bindAdminToday();
     refreshDashboard();
+
+    // EXPOSE TO GLOBALS (for HTML onclick handlers in module mode)
+    window.openMeetingModal = openMeetingModal;
+    window.openHolidayModal = openHolidayModal;
+    window.openEventModal = openEventModal;
+    window.confirmDelete = confirmDelete;
 });
+
+// ─── THEME ────────────────────────────────────────────────────────────────────
+const THEME_KEY = 'admin_theme'; // 'dark' (default) | 'light'
+
+function initAdminTheme() {
+    const saved = localStorage.getItem(THEME_KEY) || 'dark';
+    applyAdminTheme(saved);
+}
+
+function applyAdminTheme(theme) {
+    document.body.classList.toggle('admin-light', theme === 'light');
+    localStorage.setItem(THEME_KEY, theme);
+}
+
+function bindThemeToggle() {
+    document.getElementById('admin-theme-toggle')?.addEventListener('click', () => {
+        const isLight = document.body.classList.contains('admin-light');
+        applyAdminTheme(isLight ? 'dark' : 'light');
+        showToast(isLight ? 'Switched to Dark Mode' : 'Switched to Light Mode', 'info');
+    });
+}
+
 
 // ─── AUTH ─────────────────────────────────────────────────────────────────────
 function bindLoginForm() {
@@ -87,10 +121,63 @@ function logout() {
     showToast('Logged out successfully.', 'info');
 }
 
+function bindMobileMenu() {
+    const mobileBtn = document.getElementById('admin-mobile-menu');
+    const sidebar = document.querySelector('.admin-sidebar');
+    const overlay = document.getElementById('admin-sidebar-overlay');
+
+    mobileBtn?.addEventListener('click', () => {
+        sidebar?.classList.add('open');
+    });
+
+    overlay?.addEventListener('click', () => {
+        sidebar?.classList.remove('open');
+    });
+
+    document.getElementById('admin-sidebar-close')?.addEventListener('click', () => {
+        sidebar?.classList.remove('open');
+    });
+}
+
+function bindAdminToday() {
+    const todayBtn = document.getElementById('admin-today-btn');
+    if (!todayBtn) return;
+
+    todayBtn.addEventListener('click', () => {
+        const todayStr = new Date().toISOString().split('T')[0];
+        const searchMap = {
+            dashboard: null,
+            meetings: 'meetings-search',
+            holidays: 'holidays-search',
+            events: 'events-search'
+        };
+
+        const inputId = searchMap[state.section];
+        if (inputId) {
+            const input = document.getElementById(inputId);
+            if (input) {
+                input.value = todayStr;
+                if (state.section === 'meetings') renderMeetingsTable(todayStr);
+                if (state.section === 'holidays') renderHolidaysTable(todayStr);
+                if (state.section === 'events') renderEventsTable(todayStr);
+            }
+        } else if (state.section === 'dashboard') {
+            refreshDashboard(todayStr);
+        }
+        showToast('Viewing schedule for Today', 'success');
+    });
+}
+
 // ─── NAVIGATION ───────────────────────────────────────────────────────────────
 function bindSidebar() {
     document.querySelectorAll('.sidebar-nav-item[data-section]').forEach(item => {
-        item.addEventListener('click', () => navigateTo(item.dataset.section));
+        item.addEventListener('click', () => {
+            navigateTo(item.dataset.section);
+            // Close sidebar on mobile
+            if (window.innerWidth <= 1024) {
+                document.querySelector('.admin-sidebar').classList.remove('open');
+            }
+        });
     });
 
     document.getElementById('logout-btn').addEventListener('click', logout);
@@ -131,6 +218,9 @@ function loadAllData() {
     state.meetings = loadFromLS(KEYS.meetings, getDefaultMeetings());
     state.holidays = loadFromLS(KEYS.holidays, getDefaultHolidays());
     state.events = loadFromLS(KEYS.events, getDefaultEvents());
+
+    // Auto-remove any meetings whose date is in the past
+    cleanupPastMeetings();
 }
 
 function loadFromLS(key, defaults) {
@@ -142,6 +232,21 @@ function loadFromLS(key, defaults) {
 
 function saveToLS(key, data) {
     localStorage.setItem(key, JSON.stringify(data));
+}
+
+/**
+ * cleanupPastMeetings — automatically purges any meeting whose date is
+ * strictly before today. Called on every page load and after every save,
+ * so the calendar never shows stale finished meetings.
+ */
+function cleanupPastMeetings() {
+    const today = fmtDate(new Date());
+    const before = state.meetings.length;
+    state.meetings = state.meetings.filter(m => m.date >= today);
+    if (state.meetings.length !== before) {
+        saveToLS(KEYS.meetings, state.meetings);
+        console.info(`[Admin] Auto-removed ${before - state.meetings.length} past meeting(s).`);
+    }
 }
 
 // ─── DEFAULT SEED DATA ────────────────────────────────────────────────────────
@@ -175,28 +280,64 @@ function getDefaultEvents() {
 
 // ─── DASHBOARD ────────────────────────────────────────────────────────────────
 function refreshDashboard() {
+    // Always run cleanup first so stat counts are accurate
+    cleanupPastMeetings();
+
     setEl('stat-meetings', state.meetings.length);
     setEl('stat-holidays', state.holidays.length);
     setEl('stat-events', state.events.length);
     setEl('stat-clients', state.events.filter(e => e.type === 'client').length);
 
-    // Upcoming (next 5)
+    // Build upcoming list — today and future, sorted by date, capped at 10
     const today = fmtDate(new Date());
     const upcoming = [
         ...state.meetings.map(m => ({ ...m, _kind: 'meeting' })),
         ...state.events.map(e => ({ ...e, _kind: 'event' })),
         ...state.holidays.map(h => ({ ...h, _kind: 'holiday' }))
-    ].filter(i => i.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 8);
+    ].filter(i => i.date >= today)
+        .sort((a, b) => a.date.localeCompare(b.date) || (a.time || a.startTime || '').localeCompare(b.time || b.startTime || ''))
+        .slice(0, 10);
 
     const tbody = document.getElementById('upcoming-tbody');
-    tbody.innerHTML = upcoming.length ? upcoming.map(item => `
+
+    if (!upcoming.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="empty-table"><i class="fa-solid fa-calendar-xmark"></i>No upcoming items</td></tr>`;
+        return;
+    }
+
+    tbody.innerHTML = upcoming.map(item => {
+        // Determine the edit action based on kind
+        const editFn = item._kind === 'meeting' ? `openMeetingModal('${item.id}')`
+            : item._kind === 'holiday' ? `openHolidayModal('${item.id}')`
+                : `openEventModal('${item.id}')`;
+
+        const deleteFn = item._kind === 'meeting' ? `confirmDelete('meetings','${item.id}','${esc(item.title)}')`
+            : item._kind === 'holiday' ? `confirmDelete('holidays','${item.id}','${esc(item.title)}')`
+                : `confirmDelete('events','${item.id}','${esc(item.title)}')`;
+
+        const badge = typeBadge(item._kind === 'meeting' ? 'meeting' : (item.type || item._kind));
+        const time = item.time || item.startTime || '—';
+
+        return `
         <tr>
-            <td>${item.title}</td>
-            <td class="secondary">${formatDisplayDate(item.date)}</td>
-            <td class="secondary">${item.time || item.startTime || '—'}</td>
-            <td>${typeBadge(item._kind === 'meeting' ? 'meeting' : item.type || item._kind)}</td>
-        </tr>
-    `).join('') : `<tr><td colspan="4" class="empty-table"><i class="fa-solid fa-calendar-xmark"></i>No upcoming items</td></tr>`;
+            <td data-label="Title"><strong>${esc(item.title)}</strong></td>
+            <td data-label="Date" class="secondary">${formatDisplayDate(item.date)}</td>
+            <td data-label="Time" class="secondary">${time}</td>
+            <td data-label="Type">${badge}</td>
+            <td data-label="Actions">
+                <div class="td-actions">
+                    <button class="action-btn action-btn-edit"
+                            onclick="${editFn}" title="Edit">
+                        <i class="fa-solid fa-pen"></i>
+                    </button>
+                    <button class="action-btn action-btn-delete"
+                            onclick="${deleteFn}" title="Delete">
+                        <i class="fa-solid fa-trash"></i>
+                    </button>
+                </div>
+            </td>
+        </tr>`;
+    }).join('');
 }
 
 // ─── MEETINGS CRUD ────────────────────────────────────────────────────────────
@@ -208,13 +349,13 @@ function renderMeetingsTable(filter = '') {
     const tbody = document.getElementById('meetings-tbody');
     tbody.innerHTML = data.length ? data.map(m => `
         <tr>
-            <td><strong>${esc(m.title)}</strong></td>
-            <td class="secondary">${formatDisplayDate(m.date)}</td>
-            <td class="secondary">${m.time || '—'}</td>
-            <td class="secondary">${m.duration || '—'}</td>
-            <td class="secondary">${esc(m.attendees || '—')}</td>
-            <td class="secondary">${esc(m.recurrence || '—')}</td>
-            <td>
+            <td data-label="Meeting Title"><strong>${esc(m.title)}</strong></td>
+            <td data-label="Date" class="secondary">${formatDisplayDate(m.date)}</td>
+            <td data-label="Time" class="secondary">${m.time || '—'}</td>
+            <td data-label="Duration" class="secondary">${m.duration || '—'}</td>
+            <td data-label="Attendees" class="secondary">${esc(m.attendees || '—')}</td>
+            <td data-label="Recurrence" class="secondary">${esc(m.recurrence || '—')}</td>
+            <td data-label="Actions">
                 <div class="td-actions">
                     <button class="action-btn action-btn-edit" onclick="openMeetingModal('${m.id}')" title="Edit">
                         <i class="fa-solid fa-pen"></i>
@@ -280,6 +421,7 @@ function saveMeeting() {
     }
 
     saveToLS(KEYS.meetings, state.meetings);
+    notifyCalendarUpdate();
     document.getElementById('meeting-modal').classList.add('hidden');
     renderMeetingsTable();
     refreshDashboard();
@@ -296,12 +438,12 @@ function renderHolidaysTable(filter = '') {
 
     tbody.innerHTML = sorted.length ? sorted.map(h => `
         <tr>
-            <td><strong>${esc(h.title)}</strong></td>
-            <td class="secondary">${formatDisplayDate(h.date)}</td>
-            <td>${typeBadge(h.type === 'gov' ? 'gov' : 'custom')}</td>
-            <td class="secondary">${esc(h.description || '—')}</td>
-            <td class="secondary">${h.optional ? '<span style="color:var(--admin-yellow)">Optional</span>' : '<span style="color:var(--admin-green)">Mandatory</span>'}</td>
-            <td>
+            <td data-label="Holiday Name"><strong>${esc(h.title)}</strong></td>
+            <td data-label="Date" class="secondary">${formatDisplayDate(h.date)}</td>
+            <td data-label="Type">${typeBadge(h.type === 'gov' ? 'gov' : 'custom')}</td>
+            <td data-label="Description" class="secondary">${esc(h.description || '—')}</td>
+            <td data-label="Status" class="secondary">${h.optional ? '<span style="color:var(--admin-yellow)">Optional</span>' : '<span style="color:var(--admin-green)">Mandatory</span>'}</td>
+            <td data-label="Actions">
                 <div class="td-actions">
                     <button class="action-btn action-btn-edit" onclick="openHolidayModal('${h.id}')" title="Edit">
                         <i class="fa-solid fa-pen"></i>
@@ -359,35 +501,19 @@ function saveHoliday() {
     }
 
     saveToLS(KEYS.holidays, state.holidays);
-    // Sync with main calendar events storage
-    syncHolidaysToCalendar();
+    notifyCalendarUpdate();
+    // events.js reads admin_holidays directly on each calendar render — no extra sync needed
     document.getElementById('holiday-modal').classList.add('hidden');
     renderHolidaysTable();
     refreshDashboard();
 }
 
-/** Sync admin holidays → main calendar's localStorage (as read-only gov events) */
-function syncHolidaysToCalendar() {
-    const CALENDAR_KEY = 'calendar_events';
-    let calEvents = [];
-    try { calEvents = JSON.parse(localStorage.getItem(CALENDAR_KEY) || '[]'); } catch { }
+/**
+ * NOTE: Admin data is stored in dedicated localStorage keys (admin_meetings,
+ * admin_holidays, admin_events). The main calendar's events.js reads directly
+ * from those keys on every render — no intermediate sync to calendar_events needed.
+ */
 
-    // Remove previously synced admin holidays (marked isAdminHoliday)
-    calEvents = calEvents.filter(e => !e.isAdminHoliday);
-
-    // Add current admin holidays
-    const synced = state.holidays.map(h => ({
-        id: `admin-hol-${h.id}`,
-        title: h.title,
-        date: h.date,
-        type: h.type === 'gov' ? 'gov' : 'custom',
-        description: h.description,
-        isReadOnly: true,
-        isAdminHoliday: true
-    }));
-
-    localStorage.setItem(CALENDAR_KEY, JSON.stringify([...calEvents, ...synced]));
-}
 
 // ─── COMPANY EVENTS CRUD ──────────────────────────────────────────────────────
 function renderEventsTable(filter = '', typeFilter = '') {
@@ -400,13 +526,13 @@ function renderEventsTable(filter = '', typeFilter = '') {
 
     tbody.innerHTML = sorted.length ? sorted.map(ev => `
         <tr>
-            <td><strong>${esc(ev.title)}</strong></td>
-            <td class="secondary">${formatDisplayDate(ev.date)}</td>
-            <td class="secondary">${ev.startTime || '—'}${ev.endTime ? ' – ' + ev.endTime : ''}</td>
-            <td>${typeBadge(ev.type)}</td>
-            <td class="secondary">${esc(ev.location || '—')}</td>
-            <td class="secondary" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ev.description || '—')}</td>
-            <td>
+            <td data-label="Event Title"><strong>${esc(ev.title)}</strong></td>
+            <td data-label="Date" class="secondary">${formatDisplayDate(ev.date)}</td>
+            <td data-label="Time" class="secondary">${ev.startTime || '—'}${ev.endTime ? ' – ' + ev.endTime : ''}</td>
+            <td data-label="Type">${typeBadge(ev.type)}</td>
+            <td data-label="Location" class="secondary">${esc(ev.location || '—')}</td>
+            <td data-label="Description" class="secondary" style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(ev.description || '—')}</td>
+            <td data-label="Actions">
                 <div class="td-actions">
                     <button class="action-btn action-btn-edit" onclick="openEventModal('${ev.id}')" title="Edit">
                         <i class="fa-solid fa-pen"></i>
@@ -471,35 +597,14 @@ function saveEvent() {
     }
 
     saveToLS(KEYS.events, state.events);
-    syncEventsToCalendar();
+    notifyCalendarUpdate();
+    // events.js reads admin_events directly on each calendar render — no extra sync needed
     document.getElementById('event-modal-admin').classList.add('hidden');
     renderEventsTable();
     refreshDashboard();
 }
 
-/** Sync admin events → main calendar localStorage */
-function syncEventsToCalendar() {
-    const CALENDAR_KEY = 'calendar_events';
-    let calEvents = [];
-    try { calEvents = JSON.parse(localStorage.getItem(CALENDAR_KEY) || '[]'); } catch { }
 
-    // Remove previously synced admin events
-    calEvents = calEvents.filter(e => !e.isAdminEvent);
-
-    const synced = state.events.map(ev => ({
-        id: `admin-ev-${ev.id}`,
-        title: ev.title,
-        date: ev.date,
-        type: ev.type,
-        startTime: ev.startTime,
-        endTime: ev.endTime,
-        description: ev.description,
-        isReadOnly: false,
-        isAdminEvent: true
-    }));
-
-    localStorage.setItem(CALENDAR_KEY, JSON.stringify([...calEvents, ...synced]));
-}
 
 // ─── DELETE WITH CONFIRM ──────────────────────────────────────────────────────
 function confirmDelete(type, id, name) {
@@ -508,8 +613,8 @@ function confirmDelete(type, id, name) {
     state.confirmCallback = () => {
         state[type] = state[type].filter(item => item.id !== id);
         saveToLS(KEYS[type], state[type]);
-        if (type === 'holidays') syncHolidaysToCalendar();
-        if (type === 'events') syncEventsToCalendar();
+        notifyCalendarUpdate();
+        // events.js reads from admin keys directly — calendar auto-refreshes on next render
         showToast('Item deleted successfully.', 'success');
         if (type === 'meetings') renderMeetingsTable();
         if (type === 'holidays') renderHolidaysTable();
@@ -595,7 +700,7 @@ function typeBadge(type) {
 
 function esc(str) {
     if (!str) return '';
-    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 function setEl(id, val) {
@@ -628,4 +733,10 @@ function showToast(message, type = 'info') {
         toast.classList.add('toast-out');
         setTimeout(() => toast.remove(), 350);
     }, 3200);
+}
+
+// ─── CROSS-TAB SYNC HELPER ────────────────────────────────────────────────
+function notifyCalendarUpdate() {
+    // Notify main calendar in other tabs that data changed
+    window.localStorage.setItem('calendar_sync_trigger', Date.now());
 }
