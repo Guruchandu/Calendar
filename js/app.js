@@ -29,9 +29,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 5. Day Panel actions
     const dayPanel = document.getElementById('day-panel');
-    document.getElementById('close-panel')?.addEventListener('click', () => {
+    const closeBtn = document.getElementById('close-panel');
+
+    const handleClosePanel = () => {
         dayPanel.classList.remove('open');
-    });
+    };
+
+    closeBtn?.addEventListener('click', handleClosePanel);
+    closeBtn?.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        handleClosePanel();
+    }, { passive: false });
 
     // 6. Mobile Sidebar Toggle
     const sidebar = document.querySelector('.sidebar');

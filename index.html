@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=0">
     <title>Professional Office Calendar</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -35,14 +35,12 @@
                 </div>
                 <div id="mini-calendar-grid" class="mini-grid"></div>
 
-                <div class="mini-events-wrapper" style="margin-top: 1.5rem;">
-                    <button id="mini-events-dropdown-btn" class="btn btn-outline"
-                        style="width: 100%; display: flex; justify-content: space-between; align-items: center;">
-                        <span><i class="fa-solid fa-list-ul" style="margin-right: 0.5rem;"></i> Holidays & Events</span>
+                <div class="mini-events-wrapper">
+                    <button id="mini-events-dropdown-btn" class="btn btn-outline mini-dropdown-trigger">
+                        <span><i class="fa-solid fa-list-ul"></i> Holidays & Events</span>
                         <i class="fa-solid fa-chevron-down" id="mini-events-chevron"></i>
                     </button>
-                    <div id="mini-events-dropdown-content" class="hidden"
-                        style="margin-top: 0.5rem; max-height: 200px; overflow-y: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background-color: var(--bg-surface); padding: 0.5rem; display: flex; flex-direction: column; gap: 4px;">
+                    <div id="mini-events-dropdown-content" class="hidden mini-dropdown-content">
                         <!-- Filled by JS -->
                     </div>
                 </div>
@@ -88,8 +86,9 @@
                 </div>
                 <div class="header-right">
                     <button id="theme-toggle" class="icon-btn"><i class="fa-solid fa-moon"></i></button>
-                    <button id="add-event-header-btn" class="btn btn-primary"><i class="fa-solid fa-plus"></i> Add
-                        Event</button>
+                    <button id="add-event-header-btn" class="btn btn-primary">
+                        <i class="fa-solid fa-plus"></i> <span>Add Event</span>
+                    </button>
                 </div>
             </header>
 
